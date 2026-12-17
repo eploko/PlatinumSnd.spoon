@@ -5,7 +5,7 @@
 -- and no other file changes behaviour because it exists.
 --
 -- WHAT IT IS FOR. Every line of this Spoon that touches Hammerspoon was
--- written on a machine with no macOS. `docs/mac-verification.md` lists 78
+-- written on a machine with no macOS. `docs/mac-verification.md` lists 79
 -- manual checks; most of them conflate a DECISION with a PERCEPTION --
 -- "clicking a checkbox sounds like a checkbox" is really "the probe returned
 -- AXCheckBox and the map chose chkp" (machine-checkable) plus "chkp is the

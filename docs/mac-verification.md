@@ -1,8 +1,10 @@
 # PlatinumSnd — Mac verification checklist
 
 Every line of this Spoon that touches Hammerspoon was written on a Linux
-machine with no macOS. The pure logic has 123 passing assertions; **none of the
-`hs` code has ever executed**. This is the ordered list for the first real run.
+machine with no macOS. The pure logic is covered by the suites in `tests/`. The
+`hs` code has since run on a Mac, but **only part of it has been confirmed**:
+what those runs settled is noted under the item it concerns (2.5, 3.22 and 4.2).
+Treat every other item as unchecked.
 
 Ordered by what a failure costs, not by task number. Work down it. If something
 in §1 or §2 fails, stop and fix it — everything below assumes those hold.
@@ -159,18 +161,19 @@ file to correct if a name is wrong.
     `self.auditionSound` is not enough and objects are being collected
     mid-playback. Individual silent entries → that one file did not load.
   - **While you are here**, settle the names. `docs/sound-decode.md` decoded 60
-    of the 68 from Apple's `ThemeSoundKind` constants and the `-- guess`
-    markers are gone, but nothing in the pack has actually been *heard*. Pay
-    attention to: `dbtr` (default button?), `slgh` (a drag loop?), `fcpd`,
-    `fral`, `fdon`/`fdof`, `tshd`, `delay`, and the four sustain loops. Correct
-    `soundmap.lua` if a name is wrong — it is the single place.
+    of the 68 from Apple's `ThemeSoundKind` constants and only `tshd` and
+    `delay` still carry a `-- guess` marker, but nothing in the pack has
+    actually been *heard*. Pay attention to: `dbtr` (default button?), `slgh` (a
+    drag loop?), `fcpd`, `fral`, `fdon`/`fdof`, `tshd`, `delay`, and the four
+    sustain loops. Correct `soundmap.lua` if a name is wrong — it is the single
+    place.
 
 ---
 
 ## 2. Assumptions that would invalidate the architecture
 
-Each of these is load-bearing and unverified. A failure here is a redesign, not
-a tuning change.
+Each of these is load-bearing, and unverified unless the item says otherwise. A
+failure here is a redesign, not a tuning change.
 
 - [ ] **2.1 `AXFrame` is a flat `{x, y, w, h}`.** Park the cursor over a push
     button and run:
@@ -239,7 +242,7 @@ a tuning change.
   - Fails: **total silence from menus in every app** means `AXMenuOpened` is
     not delivered to the application element. Registering there is the
     documented and common practice, but the notification is posted by the menu
-    element, and that hop is unverified. The remedy is registering
+    element. The remedy is registering
     `hs.axuielement.observer` on the menu bar element instead — a change to
     `src_menus.lua:attach`. This is the single most likely architectural
     failure in Task 8.
@@ -551,11 +554,8 @@ a tuning change.
   - Expect: `fdon` entering each element and `fdof` leaving it, with **no**
     button enter/exit during the drag. With a non-Finder app frontmost, the
     ordinary `btne`/`btnx` behaviour instead.
-  - **Reports disagree:** the design doc says `fdon`/`fdof` come from Finder
-    row expand/collapse, and task 9 wired them to nothing on that reading.
-    Task 10/11 rewired them to drag-over-element transitions after the decode
-    identified them as `kThemeSoundFinderDragOn/OffIcon`. The decode governs
-    and the design doc is stale.
+  - Expanding or collapsing a Finder row is silent: the decode identifies these
+    two as `kThemeSoundFinderDragOn/OffIcon`, and the pack has no row sound.
 
 ---
 
@@ -676,12 +676,12 @@ a tuning change.
     app that is beachballing, or one stopped under a debugger.
   - Expect: some clicks make no sound, the breaker opens for that pid, and
     click sounds keep working **everywhere else**.
-  - Fails: **all click sounds stop permanently, everywhere, with nothing in the
-    Console.** That is macOS having disabled the tap with
-    `kCGEventTapDisabledByTimeout`. Nothing in `src_pointer.lua` listens for
-    that event type, so recovery needs a Spoon restart. The 50 ms AX timeout
-    bound on the system-wide element exists precisely to prevent this; if it
-    happens anyway, the timeout is not propagating to the hit-test.
+  - Fails: **click sounds drop out everywhere, not only in the hung app.** That
+    is macOS having disabled the tap with `kCGEventTapDisabledByTimeout`.
+    Hammerspoon re-enables it, so the sounds should come back by themselves, but
+    clicks made in between are lost. The 50 ms AX timeout bound on the
+    system-wide element exists precisely to prevent this; if it happens anyway,
+    the timeout is not propagating to the hit-test.
 
 - [ ] **5.2 The breaker does not fire in normal use.** After a few minutes of
     ordinary clicking:
@@ -787,14 +787,10 @@ All matters of taste. Every dial named here lives in `obj.tuning` in
 - [ ] **6.2 Toolbar sweep rate.** Sweep quickly across a toolbar.
   - Expect: one `btne` per button crossed, rate-limited by the 60 ms poll —
     distinct blips, not machine-gun fire and not silence.
-  - **Reports disagree.** The design doc (and task-6 rounds 1–2) says sweeping
-    a toolbar should be **silent** between same-role buttons, sounding only the
-    control you stop on. Task-6 fix round 3 changed transitions to be keyed on
-    the frame rather than the role, so adjacent buttons now blip individually —
-    which is also what made `mnui` fire per menu item (3.21). The two cannot be
-    separated: they are the same rule. Frame-keyed is what shipped; the design
-    doc is stale. If the toolbar chatter grates, `hoverIntervalSeconds` is the
-    dial, not the transition rule.
+  - Transitions are keyed on the frame as well as the role, so adjacent buttons
+    blip individually — which is also what makes `mnui` fire per menu item
+    (3.21). The two cannot be separated: they are the same rule. If the toolbar
+    chatter grates, `hoverIntervalSeconds` is the dial, not the transition rule.
 
 - [ ] **6.3 Copy coalescing.** Is 200 ms long enough for a real copy? If a
     copy's files land further apart, it sounds as a run of `fnew`s rather than
@@ -871,11 +867,6 @@ never play outside `audition()`. Do not go hunting for them. A test in
 | `delay` | — | spacer used in composite tracks, not an event at all |
 
 58 of the pack's 68 sounds are reachable from a real event.
-
-Note the design doc's role table is stale on two of these: it maps `AXSlider`
-release to `slte` and an `AXScrollBar` arrow to `sbap`/`sbar`. What shipped:
-a slider is silent on release, and `AXScrollBar` press is `sbtp`
-(`kThemeSoundScrollTrackPress`, the trough).
 
 ---
 

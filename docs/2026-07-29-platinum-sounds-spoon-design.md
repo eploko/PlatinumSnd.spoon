@@ -11,11 +11,12 @@ note are the ones that moved.
   Apple `ThemeSoundKind` four-char codes, which retired several mappings this
   document originally guessed at. Where the two disagree, the decode governs.
 - **`mac-verification.md`** is the record of what has actually been *checked*.
-  Every `hs` call in this Spoon was written on Linux and none of it has run on
-  a Mac, so that document holds the ordered first-run list, the load-bearing
-  assumptions still unverified, and the deliberate trade-offs filed under
-  "Known judgement calls". Where this document describes intent and that one
-  describes an observed or accepted behaviour, that one governs.
+  Every `hs` call in this Spoon was written on Linux, and only part of it has
+  been confirmed on a Mac since. That document holds the ordered checklist, what
+  real runs have settled, the load-bearing assumptions still unverified, and the
+  deliberate trade-offs filed under "Known judgement calls". Where this document
+  describes intent and that one describes an observed or accepted behaviour,
+  that one governs.
 
 Read this for *why* the design is shaped the way it is. Read those two for what
 the thing does.
@@ -23,7 +24,8 @@ the thing does.
 ## Goal
 
 Reproduce Mac OS 9's Platinum interface sounds on modern macOS as a Hammerspoon
-Spoon, driving the sound pack already vendored at `Spoons/platinumsnd/snd/`.
+Spoon, driving the original Platinum sound pack. The pack is Apple's and is not
+distributed with the Spoon: each user puts their own copy in `snd/`.
 
 ## Why this is only partly possible
 
@@ -64,8 +66,8 @@ tabs, disclosure triangles, sliders, scrollbar arrows and thumb, little arrows,
 menus, popups, windows, palette windows, balloon help, Finder file operations,
 disk insert/eject.
 
-Four names contain spaces and imply sustained rather than one-shot playback:
-`wmov idle`, `wmov moving`, `sbth attack`, `sbth decay`.
+Four names contain spaces and belong to sustained gestures rather than single
+clicks: `wmov idle`, `wmov moving`, `sbth attack`, `sbth decay`.
 
 ## Decisions
 
@@ -100,6 +102,7 @@ PlatinumSnd.spoon/
   axpolicy.lua      PURE. cache staleness, frame containment, revalidation
                     ceiling, role refinement, circuit breaker, probe budget
   fgate.lua         PURE. Finder burst coalescing and frontmost gate
+  menugate.lua      PURE. open-menu register and menu selection dedupe
   sound.lua         preload, pooling, one-shot + sustained playback
   axprobe.lua       hit-test and attribute reads, bounded; wraps axpolicy's
                     breaker                            (shared service)
@@ -109,7 +112,7 @@ PlatinumSnd.spoon/
   src_finder.lua    Finder AX + path watchers
   src_keys.lua      default button on Return
   diagnose.lua      on-demand diagnostic harness
-  snd/              moved from Spoons/platinumsnd/snd/
+  snd/              the sound pack, supplied by the user and ignored by git
   docs/
   tests/            the pure suites, run under stock lua
 ```
@@ -126,10 +129,10 @@ reads it so a window move is not also reported as a file drop.
 ## Sound engine
 
 Sources never name files. They emit semantic events (`button.press`,
-`window.move`) and one table maps semantic names to pack filenames. Several
-name decodes are guesses; when auditioning corrects them, the fix is one line
-in one table rather than a change spread across six modules. Swapping in a
-different sound set touches only that table.
+`window.move`) and one table maps semantic names to pack filenames. If
+auditioning shows a name to be wrong, the fix is one line in one table rather
+than a change spread across the sources. Swapping in a different sound set
+touches only that table.
 
 **Format.** WAV first, MP3 fallback. WAV is uncompressed so there is no decode
 on first play, and the fallback transparently covers the missing `bevp`. An
@@ -141,46 +144,59 @@ an object with itself, so each name owns a round-robin pool of 3 objects and
 rapid clicking layers instead of restarting one object and swallowing sounds.
 
 **Two playback modes.** One-shot for nearly everything. Sustained for window
-dragging and scrollbar thumb drags: `sustain(name)` starts and holds the
-idle/attack layer, `release(name)` plays the decay and stops. Sustained sounds
-use dedicated objects outside the pool because they need a stable handle.
+drags, scrollbar thumb drags and slider drags: `sustain(name)` starts a loop and
+holds it, `release(name)` stops it. The thumb's attack and decay are one-shots
+that the pointer layer plays either side of its loop. Sustained sounds use
+dedicated objects outside the pool because they need a stable handle.
 
 **Volume** is a single master constant applied at load.
 
 ## Pointer layer
 
-Two independent drivers share one cache.
+Two independent drivers share one cache. Revised after implementation: the hover
+driver now skips the probe while the cursor stays inside the cached element.
 
 ```
 hover timer (60ms)                  click tap (event tap)
   |                                   |
   | cursor moved?                     | return false IMMEDIATELY
   v                                   v
-axprobe:roleAt(x,y)                 cache fresh & matching?
-  |                                   |         |
-  v                                  yes        no
-cache = {role, pid, x, y, at}         |         |
-  |                                   v         v
-  | role changed?                  play now   defer one tick,
-  v                                (0ms)      probe, play late
-emit exit(old) + enter(new)
+inside the cached frame?            cache fresh & matching?
+  |            |                      |         |
+ yes           no, or too old        yes        no
+  |            |                      |         |
+  v            v                      v         v
+refresh      axprobe:roleAt(x,y)    play now   defer one tick,
+x, y, at       |                    (0ms)      probe, play late
+               v
+             cache = {role, pid, x, y,
+                      frame, at, probedAt}
+               |
+               | element changed?
+               v
+             emit exit(old) + enter(new)
 ```
 
 The hover driver is a timer polling `hs.mouse.absolutePosition`, not an event
 tap on mouse-moved. It never touches the event stream, so it cannot be disabled
 by the OS for slowness and cannot delay input, and the timer is its own
-throttle. A 60 ms interval also gives "settled on a control" semantics: sweeping
-across a toolbar sounds the control you stop on rather than blipping six times.
-The cost is up to 60 ms before an enter sound and genuinely fast passes going
-unsounded.
+throttle. A 60 ms interval also limits how quickly crossings can sound: sweeping
+across a toolbar gives distinct blips rather than a burst. The cost is up to
+60 ms before an enter sound and genuinely fast passes going unsounded.
 
 The click driver stays an event tap because clicks are discrete and must not be
 missed. Its callback returns `false` immediately and all AX work happens on a
 later tick, so a hung app can make a sound late but can never delay a click.
 
-**Staleness rule.** The cache is trusted only when all three hold:
+**Frame elision.** While the cursor stays inside the cached element's frame,
+with the same app frontmost, the hover driver refreshes the sample instead of
+probing again. How long that may go on depends on the role: two seconds for a
+leaf such as a button, 200 ms for a container, whose children the cache has
+never seen. A motionless cursor never probes at all.
 
-1. sampled less than 250 ms ago
+**Staleness rule.** A click trusts the cache only when all three hold:
+
+1. sampled, or refreshed by the hover driver, less than 250 ms ago
 2. cursor within 4 px of the sampled position
 3. frontmost app unchanged
 
@@ -188,10 +204,15 @@ Any failure routes to the deferred probe instead of guessing. The pixel check is
 what catches a fast click following a cursor jump, where a 60 ms-old answer
 describes a control the cursor has already left.
 
-**Enter and exit** fire only for families with those sounds: buttons, bevel
-buttons, radios, tabs, disclosure triangles. Transitions into other roles are
-recorded silently, since sounding every transition would blip constantly over
-text and empty space.
+**Enter and exit** fire only for families with those sounds: buttons, close
+boxes, radios, tabs, disclosure triangles and, on enter only, menu items.
+Transitions into other roles are recorded silently, since sounding every
+transition would blip constantly over text and empty space.
+
+Revised after implementation: a transition is a change of element, identified by
+its frame as well as its role. Every item in a menu has the same role, so
+comparing roles alone would sound the first item and none of the rest. The same
+rule makes a toolbar sweep sound each button it samples.
 
 **Role mapping.** Revised after implementation against `sound-decode.md`, which
 identified the pack's names as Apple `ThemeSoundKind` constants and disproved
@@ -211,6 +232,7 @@ several guesses this table originally carried. This is what shipped:
 | `AXValueIndicator` (the thumb) | sustained `sbth`, with attack and decay | — |
 | `AXIncrementor` | `laup` upper half / `ladr` lower half | — |
 | `AXMenuItem` | — (see below) | `mnui` on highlight |
+| `AXMenuBarItem`, `AXMenu` | — (the menu observer sounds these) | — |
 | anything else | `btnp` / `btnr` | — |
 
 Two roles are **synthetic**: macOS reports neither. `AXCloseButton` is an
@@ -249,9 +271,9 @@ that source having started. It is installed in `:start()` before any source
 starts and handed back in `:stop()` after all of them stop.
 
 **Per-pid circuit breaker.** Three timeouts or errors from one pid within a
-rolling 10-second window cuts that pid off from probing for 30 seconds, logged
-once rather than repeatedly. A cut-off app still gets generic click sounds from the fallback
-path; it just stops being interrogated.
+rolling 10-second window cuts that pid off from probing for 30 seconds. It shows
+in the probe's statistics rather than the log. A cut-off app still gets generic
+click sounds from the fallback path; it just stops being interrogated.
 
 **Global budget.** If total probe time in any one-second window exceeds ~100 ms,
 probing stops until it recovers.
@@ -280,6 +302,12 @@ reaped on terminate, seeded from running apps at start. Each observer watches
 its app element for `AXMenuOpened` → `mnuo`, `AXMenuItemSelected` → `mnus`,
 `AXMenuClosed` → `mnuc`. Only apps with a UI get observers.
 
+Revised after implementation: `AXMenuItemSelected` mostly does not reach the app
+element. A second watcher for it therefore goes on each menu as it opens and
+comes off as it closes, and `menugate.lua` lets one sound out when both watchers
+report the same selection. A menu that never reports closing has its watcher
+removed after 60 seconds.
+
 Observers can leak when an app dies without a clean terminate notification, so a
 periodic sweep reconciles the table against running apps.
 
@@ -294,9 +322,11 @@ layer's `AXMenuItem` transitions.
 Windows whose AX subrole is floating use the palette pair `pwop` / `pwcl`
 instead.
 
-Dragging uses the sustained path: pressing on a title bar starts `wmov idle`,
-crossfading to `wmov moving` while the position is actually changing. That
-distinction is why both files exist.
+Dragging uses the sustained path: `wmov moving` plays while the position is
+actually changing, and `wmov idle` while the window is held still mid-drag. That
+distinction is why both files exist. Revised after implementation: nothing plays
+until the window has been seen to move, because a plain click holds the button
+down too.
 
 Balloon help (`blno` / `blnc`) has no clean modern equivalent and is unmapped.
 
@@ -329,7 +359,11 @@ Two mitigations for false positives, which are inherent to filesystem signals:
 - filesystem sounds fire only if Finder was frontmost within the last ~2 s,
   which keeps Dropbox syncing and background downloads quiet
 
-`fcpd` and `fral` stay unmapped until the sounds have been auditioned.
+Revised after implementation: `fsel` answers to the same two-second gate, since
+a file arriving in the background changes Finder's selection too. `ftrs` is
+exempt, because emptying the Trash is unambiguous whichever app is in front.
+
+`fral` stays unmapped: resolving an alias produces no observable signal.
 
 ## Lifecycle
 
@@ -351,6 +385,7 @@ terminal with no Hammerspoon involved:
 - role-to-semantic mapping
 - WAV-to-MP3 filename resolution
 - the Finder debounce-and-gate rule
+- the open-menu register and menu selection dedupe
 
 Modules touching `hs` stay thin adapters that gather inputs and call those
 functions.
@@ -359,7 +394,7 @@ Two manual affordances, because the interesting failures are perceptual. Both
 are methods called from the Hammerspoon console, not settings — they add no
 configuration surface:
 
-- `spoon.PlatinumSnd:dryRun(true)` logs `AXButton → button.press (btnp)`
+- `spoon.PlatinumSnd:dryRun(true)` logs `DRYRUN play button.press (btnp)`
   instead of playing, so mappings can be checked by clicking around an app
   without noise.
 - `spoon.PlatinumSnd:audition()` plays all 68 sounds in sequence with names
@@ -374,7 +409,7 @@ meanings get established.
 
 Recorded so implementation could confirm rather than inherit them. Several were
 settled during the build, from Hammerspoon's documentation and source rather
-than from a Mac:
+than from a Mac unless noted:
 
 - **Settled.** The pack's names are Apple `ThemeSoundKind` four-char codes; 60
   of the 68 map to a documented constant and the other 8 are sound-track
@@ -389,30 +424,29 @@ than from a Mac:
   runs observers rather than a poll, so it carries no standing AX cost.
 - **Settled.** `hs.timer` stops a timer whose callback raises, so both repeating
   callbacks are `pcall`-wrapped.
+- **Settled.** macOS can disable a slow event tap, and Hammerspoon re-enables it
+  when told (`extensions/eventtap/libeventtap.m`). Events delivered in between
+  are lost, which is why both drag loops also check that the button is still
+  down.
+- **Settled on a Mac.** `AXMenuOpened` and `AXMenuClosed` reach the application
+  element. `AXMenuItemSelected` mostly does not; see "Menus" above.
 
 Still genuinely unverified, and all of them macOS-only:
 
 - Hammerspoon's docs do not state whether an `hs.eventtap` callback blocks event
-  delivery, nor whether macOS disables slow taps. The design assumes standard
-  `CGEventTap` semantics (active taps are synchronous in the delivery path and
-  the OS disables ones that exceed the timeout). This is why the click callback
-  returns immediately; if the assumption is wrong the design is merely
-  conservative, not broken.
+  delivery. The design assumes standard `CGEventTap` semantics (active taps are
+  synchronous in the delivery path). This is why the click callback returns
+  immediately; if the assumption is wrong the design is merely conservative, not
+  broken.
 - NSSound's behaviour when replaying an object that is already playing is not
   documented by Hammerspoon. Pooling assumes it does not overlap.
 - `AXMenuClosed` is not emitted by every app; `mnuc` may be unreliable.
-- The exact AX notification names for Finder row expand/collapse need
-  confirming against a live Finder.
-- Meanings of `fral`, `fcpd`, `fdon`, `fdof`, `tshd`, `flap`, `delay`, `dbtr`
-  and `slgh` are inferred from their abbreviations, not from listening.
-- The sustained/looping behaviour of `wmov idle`, `wmov moving`, `sbth attack`
-  and `sbth decay` is inferred from their names.
+- `tshd` is unidentified, even in Apple's header. Nothing is wired to it.
 
 ## Out of scope
 
 - Balloon help, and any sound with no modern event to hang it on
 - Per-app suppression, per-family volume, auto-muting during calls
-- Distribution as a public Spoon (personal use; the sounds remain Apple's
-  assets)
+- Distributing the sounds, which remain Apple's assets
 - Reproducing OS 9 tracking fidelity inside scroll bars and text fields, which
   macOS does not expose at all
