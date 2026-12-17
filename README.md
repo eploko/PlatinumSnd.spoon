@@ -144,7 +144,7 @@ spoon.PlatinumSnd:dryRun(true)    -- log decisions instead of playing them
 ```
 
 Dry run is how you find out why something sounded wrong. It prints lines like
-`AXCheckBox -> checkbox.press (chkp)` as you click, so you can see what the
+`DRYRUN play checkbox.press (chkp)` as you click, so you can see what the
 Spoon thought you were touching.
 
 ## What makes noise

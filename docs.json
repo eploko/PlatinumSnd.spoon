@@ -44,7 +44,7 @@
     "Constructor" : [
 
     ],
-    "doc" : "Mac OS 9 Platinum interface sounds for modern macOS.",
+    "doc" : "Mac OS 9 Platinum interface sounds for modern macOS.\n\nThe sound pack is NOT included and this Spoon is silent until you add it.\nThe sounds are Apple's, from the Platinum Sounds set that shipped with\nMac OS 8.5 through 9.2.2, and are not mine to redistribute, so `snd\/` is\nempty here. The README says where to find a copy and lists every filename\nthe loader expects.\n\nNeeds Accessibility permission, and Full Disk Access for the Finder\nsounds. Run `spoon.PlatinumSnd:audition()` once the pack is in place to\nconfirm it loaded.",
     "Method" : [
       {
         "doc" : "Starts making sounds. Loads the sound pack, installs the accessibility\ntimeout and starts every source. Does nothing if already running, and\nrefuses to start without Accessibility permission, alerting once and\nraising the system prompt instead.\n\nParameters:\n * None\n\nReturns:\n * The PlatinumSnd object",
@@ -143,10 +143,10 @@
         ]
       },
       {
-        "doc" : "Logs the sound each event would play instead of playing it. Lines look\nlike `AXCheckBox -> checkbox.press (chkp)`, which is how you find out why\nsomething sounded wrong.\n\nParameters:\n * enabled - true to log instead of play, false to go back to sounding\n\nReturns:\n * The PlatinumSnd object",
+        "doc" : "Logs the sound each event would play instead of playing it. Lines look\nlike `DRYRUN play checkbox.press (chkp)`, which is how you find out why\nsomething sounded wrong.\n\nParameters:\n * enabled - true to log instead of play, false to go back to sounding\n\nReturns:\n * The PlatinumSnd object",
         "stripped_doc" : [
           "Logs the sound each event would play instead of playing it. Lines look",
-          "like `AXCheckBox -> checkbox.press (chkp)`, which is how you find out why",
+          "like `DRYRUN play checkbox.press (chkp)`, which is how you find out why",
           "something sounded wrong.",
           ""
         ],
@@ -328,10 +328,10 @@
         ]
       },
       {
-        "doc" : "Logs the sound each event would play instead of playing it. Lines look\nlike `AXCheckBox -> checkbox.press (chkp)`, which is how you find out why\nsomething sounded wrong.\n\nParameters:\n * enabled - true to log instead of play, false to go back to sounding\n\nReturns:\n * The PlatinumSnd object",
+        "doc" : "Logs the sound each event would play instead of playing it. Lines look\nlike `DRYRUN play checkbox.press (chkp)`, which is how you find out why\nsomething sounded wrong.\n\nParameters:\n * enabled - true to log instead of play, false to go back to sounding\n\nReturns:\n * The PlatinumSnd object",
         "stripped_doc" : [
           "Logs the sound each event would play instead of playing it. Lines look",
-          "like `AXCheckBox -> checkbox.press (chkp)`, which is how you find out why",
+          "like `DRYRUN play checkbox.press (chkp)`, which is how you find out why",
           "something sounded wrong.",
           ""
         ],

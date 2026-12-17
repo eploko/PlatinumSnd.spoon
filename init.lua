@@ -216,7 +216,7 @@ end
 --- PlatinumSnd:dryRun(enabled)
 --- Method
 --- Logs the sound each event would play instead of playing it. Lines look
---- like `AXCheckBox -> checkbox.press (chkp)`, which is how you find out why
+--- like `DRYRUN play checkbox.press (chkp)`, which is how you find out why
 --- something sounded wrong.
 ---
 --- Parameters:
