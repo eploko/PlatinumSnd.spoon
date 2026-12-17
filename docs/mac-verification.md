@@ -3,8 +3,8 @@
 Every line of this Spoon that touches Hammerspoon was written on a Linux
 machine with no macOS. The pure logic is covered by the suites in `tests/`. The
 `hs` code has since run on a Mac, but **only part of it has been confirmed**:
-what those runs settled is noted under the item it concerns (2.5, 3.22 and 4.2).
-Treat every other item as unchecked.
+what those runs settled is noted under the item it concerns (1.5, 2.5, 3.22 and
+4.2). Treat every other item as unchecked.
 
 Ordered by what a failure costs, not by task number. Work down it. If something
 in §1 or §2 fails, stop and fix it — everything below assumes those hold.
@@ -160,13 +160,11 @@ file to correct if a name is wrong.
   - Fails: lines print but you hear little or nothing → the retention fix on
     `self.auditionSound` is not enough and objects are being collected
     mid-playback. Individual silent entries → that one file did not load.
-  - **While you are here**, settle the names. `docs/sound-decode.md` decoded 60
-    of the 68 from Apple's `ThemeSoundKind` constants and only `tshd` and
-    `delay` still carry a `-- guess` marker, but nothing in the pack has
-    actually been *heard*. Pay attention to: `dbtr` (default button?), `slgh` (a
-    drag loop?), `fcpd`, `fral`, `fdon`/`fdof`, `tshd`, `delay`, and the four
-    sustain loops. Correct `soundmap.lua` if a name is wrong — it is the single
-    place.
+  - **Settled on a real Mac:** the whole pack has been auditioned, and no
+    mapping changed as a result. `docs/sound-decode.md` decoded 60 of the 68
+    names from Apple's `ThemeSoundKind` constants; only `tshd` and `delay` still
+    carry a `-- guess` marker, and nothing plays either. If a name in your copy
+    of the pack sounds wrong, `soundmap.lua` is the single place to correct it.
 
 ---
 
